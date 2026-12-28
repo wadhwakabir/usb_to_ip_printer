@@ -213,12 +213,14 @@
 <h2><span class="num">3</span> Add printer to your computer</h2>
 <div class="columns">
   <div class="col">
-    <h3>macOS</h3>
+    <h3>macOS (Canon G1010)</h3>
     <ol>
+      <li>Install <strong>Canon G1000 CUPS driver</strong> DMG from Canon support site (search "Canon G1000 CUPS Mac")</li>
+      <li>Run <span class="credential">scripts/add-printer-macos.sh</span> <em>— or —</em></li>
       <li><strong>System Settings &rarr; Printers &amp; Scanners &rarr; +</strong></li>
-      <li>IP tab &rarr; Address: <span class="credential">esp32-printer.local</span></li>
-      <li>Protocol: <strong>HP Jetdirect &ndash; Socket</strong></li>
-      <li>Use: <em>your printer model</em> &rarr; <strong>Add</strong></li>
+      <li>IP tab &rarr; Protocol: <strong>HP Jetdirect &ndash; Socket</strong></li>
+      <li>Address: <span class="credential">esp32-printer.local</span> &nbsp; Port: <span class="credential">9100</span></li>
+      <li>Use: <strong>Other&hellip;</strong> &rarr; select <span class="credential">CanonIJG1000series.ppd</span></li>
     </ol>
   </div>
   <div class="col">

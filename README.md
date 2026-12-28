@@ -196,12 +196,41 @@ printer and install the driver for your USB printer model.
 4. Protocol: **Raw**, Port: **9100**.
 5. Install the driver for your printer model (e.g. Canon G1010).
 
-#### macOS
+#### macOS (Canon G1010)
 
-1. **System Settings > Printers & Scanners > +** (IP tab).
-2. Address: ESP32's IP (or `esp32-printer.local`).
-3. Protocol: **HP Jetdirect - Socket**.
-4. Select the appropriate driver or PPD.
+The G1010 has no standalone macOS driver, but Canon's **G1000 series CUPS driver**
+explicitly covers it (the PPD in this repo lists both models under the same package).
+
+**Step 1 — Install the Canon G1000 series CUPS driver**
+
+Download `mcpd-mac-g1000-16_91_0_0-ea21_3.dmg` from Canon's support site
+(search "Canon G1000 CUPS Printer Driver Mac"). Run the installer — it drops
+the `Raster2CanonIJS` filter bundle and ICC profiles into
+`/Library/Printers/Canon/`.
+
+**Step 2 — Add the printer (automated)**
+
+```bash
+scripts/add-printer-macos.sh
+```
+
+This script checks that the Canon filter is installed, then registers the
+printer against `esp32-printer.local:9100` using the PPD from this repo.
+
+**Step 2 — Add the printer (manual)**
+
+```bash
+sudo lpadmin -p CanonG1010 -E \
+  -v "socket://esp32-printer.local:9100" \
+  -P "$(pwd)/CanonIJG1000series.ppd" \
+  -D "Canon G1010 (WiFi Bridge)"
+lpoptions -d CanonG1010
+```
+
+Or via **System Settings → Printers & Scanners → +**:
+1. IP tab → Protocol: **HP Jetdirect – Socket**
+2. Address: `esp32-printer.local` — Port: `9100`
+3. Use: **Other…** → select `CanonIJG1000series.ppd` from this repo
 
 #### Linux (CUPS)
 
