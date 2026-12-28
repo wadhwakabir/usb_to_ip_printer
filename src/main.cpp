@@ -7,6 +7,7 @@
 #include <WiFi.h>
 #include <ctype.h>
 extern "C" {
+#include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -1024,11 +1025,18 @@ void logHeartbeat() {
   usb_printer_bridge::get_status(&usb);
 
   const size_t buf_used = bufferUsed();
+  const uint32_t drain_hwm = printBuf.drain_task
+      ? uxTaskGetStackHighWaterMark(printBuf.drain_task) * sizeof(StackType_t)
+      : 0;
+  // Largest contiguous DMA-capable block.  Fragmentation here starves the
+  // Wi-Fi stack; a value below ~4 KB warrants investigation.
+  const uint32_t dma_largest =
+      heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
 
   if (startedAsAccessPoint) {
     Serial.printf("[HEARTBEAT] state=%s mode=AP ip=%s clients=%u usb_device=%s "
                   "usb_ready=%s vid=%04x pid=%04x out=0x%02x fwd=%u drop=%u "
-                  "fail=%u buf=%u/%uK\n",
+                  "fail=%u buf=%u/%uK drain_hwm=%u dma_free=%u\n",
                   stateName(currentState), WiFi.softAPIP().toString().c_str(),
                   WiFi.softAPgetStationNum(),
                   usb.device_connected ? "yes" : "no",
@@ -1038,13 +1046,14 @@ void logHeartbeat() {
                   static_cast<unsigned>(usb.total_dropped_bytes),
                   static_cast<unsigned>(usb.failed_transfer_count),
                   static_cast<unsigned>(buf_used),
-                  static_cast<unsigned>(printBuf.ring.capacity / 1024));
+                  static_cast<unsigned>(printBuf.ring.capacity / 1024),
+                  drain_hwm, dma_largest);
     return;
   }
 
   Serial.printf("[HEARTBEAT] state=%s mode=STA ip=%s rssi=%d usb_device=%s "
                 "usb_ready=%s vid=%04x pid=%04x out=0x%02x fwd=%u drop=%u "
-                "fail=%u buf=%u/%uK heap=%u\n",
+                "fail=%u buf=%u/%uK heap=%u drain_hwm=%u dma_free=%u\n",
                 stateName(currentState), WiFi.localIP().toString().c_str(),
                 WiFi.RSSI(), usb.device_connected ? "yes" : "no",
                 usb.printer_ready ? "yes" : "no", usb.vendor_id,
@@ -1054,7 +1063,7 @@ void logHeartbeat() {
                 static_cast<unsigned>(usb.failed_transfer_count),
                 static_cast<unsigned>(buf_used),
                 static_cast<unsigned>(printBuf.ring.capacity / 1024),
-                ESP.getFreeHeap());
+                ESP.getFreeHeap(), drain_hwm, dma_largest);
 }
 
 void writeDebugPrompt(WiFiClient &client) { client.print(F("esp32-print> ")); }
