@@ -1,0 +1,15 @@
+# lwIP TCP window tuning
+# 16 KB is the empirically measured sweet spot for USB-to-IP print bridges over
+# 2.4 GHz Wi-Fi.  Larger windows (32768+) cause Wi-Fi frame drops that trigger
+# TCP retransmissions, producing 200-1000 ms mid-print stalls.
+CONFIG_LWIP_TCP_WND_DEFAULT=16384
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=16384
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=16
+
+# Raise socket limit so the debug console (port 2323) and future AirPrint
+# connections (which pre-open spare TCP sockets) don't exhaust the pool.
+CONFIG_LWIP_MAX_SOCKETS=16
+
+# Disable station-mode power save.  PS mode introduces 20-200 ms beacon
+# intervals that show up as periodic TCP latency spikes during active printing.
+CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=n
