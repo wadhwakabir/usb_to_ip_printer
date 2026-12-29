@@ -3,3 +3,9 @@
 .vscode
 compile_commands.json
 .env
+airusb/secrets.yaml
+airusb/.esphome/
+airprint/.env
+airprint/sdkconfig.esp32s3
+airprint/managed_components/
+airprint/dependencies.lock
