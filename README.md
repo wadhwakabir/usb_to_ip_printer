@@ -79,9 +79,9 @@ The script:
 
 ```bash
 lpadmin -p CanonG1010 -E \
-  -v ipp://rpi.local:631/printers/CanonG1010 \
+  -v ipp://rpi.local:631/printers/Canon_G1010 \
   -m everywhere \
-  -D "Canon PIXMA G1010"
+  -D "Canon G1010"
 lpoptions -d CanonG1010
 ```
 
@@ -90,6 +90,22 @@ Test:
 ```bash
 lp -d CanonG1010 /usr/share/cups/data/testprint
 ```
+
+**Selecting paper type (macOS):**  
+Print dialog → expand **Media & Quality** → **Media Type** → choose the loaded paper.
+Gutenprint adjusts ink density automatically — no manual flags needed.
+
+### 4. Android printing
+
+**Plain paper documents (Mopria — no install needed):**  
+Mopria Print Service is pre-installed on most Android phones (Samsung, Pixel, etc.).  
+Settings → Connected Devices → Printing → Mopria Print Service → auto-discovers `Canon G1010`.
+
+**Photo / glossy paper (CUPS Print app):**  
+Mopria doesn't expose media type. Install [**CUPS Print**](https://play.google.com/store/apps/details?id=com.xcortech.cupsprint) (free) for full paper type selection:
+1. Open CUPS Print → Add Printer → Manual
+2. URL: `http://rpi.local:631/printers/Canon_G1010`
+3. When printing → Options → Media Type → select paper loaded
 
 ## Project Structure
 
