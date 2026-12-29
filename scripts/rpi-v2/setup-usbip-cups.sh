@@ -78,6 +78,14 @@ sudo lpadmin -p "${PRINTER_NAME}" -E \
 sudo cupsenable "${PRINTER_NAME}"
 sudo cupsaccept "${PRINTER_NAME}"
 
+# Plain paper defaults: 70% ink density prevents over-inking on normal paper.
+# Override per-job with -o MediaType=PhotoPlusGloss2 -o StpDensity=10000 for photo.
+sudo lpoptions -p "${PRINTER_NAME}" \
+  -o MediaType=Plain \
+  -o StpDensity=7000 \
+  -o StpQuality=Standard \
+  -o StpColorCorrection=None
+
 echo ""
 echo "=== Done ==="
 lpstat -p "${PRINTER_NAME}" -v
