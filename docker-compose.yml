@@ -26,3 +26,25 @@ services:
       - ./platformio.ini:/project/platformio.ini
       # Persist build artefacts + toolchain cache back to host
       - ./.pio:/project/.pio
+
+  # Linux CUPS print server with Canon cnijfilter2 driver.
+  # Bypasses the macOS 27 CUPS filter sandbox by running the Canon driver in
+  # a Linux container. macOS sends IPP jobs to localhost:631; the container
+  # processes them with cnijfilter2 and forwards raw Canon BJRaster3 data to
+  # the ESP32 at socket://192.168.10.103:9100.
+  #
+  #   docker compose up -d print-server
+  #   # Then add the printer on macOS (once):
+  #   lpadmin -p CanonG1010 -E -v ipp://localhost:631/printers/CanonG1010 -m everywhere
+  print-server:
+    build:
+      context: docker/print-server
+    platform: linux/amd64
+    ports:
+      - "6310:631"
+    environment:
+      - PRINTER_URI=socket://192.168.10.102:9100
+      - PRINTER_NAME=CanonG1010
+      # Confirmed working on Linux Mint 27 (Ubuntu 24.04 / gutenprint 5.3.4)
+      - PRINTER_MODEL=gutenprint.5.3://bjc-G1000-series/expert
+    restart: unless-stopped
