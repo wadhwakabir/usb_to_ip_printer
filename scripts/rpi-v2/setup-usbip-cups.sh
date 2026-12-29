@@ -7,7 +7,7 @@
 set -euo pipefail
 
 ESP32_HOST="${1:-esp32-printer.local}"
-PRINTER_NAME="CanonG1010"
+PRINTER_NAME="Canon_G1010"
 
 echo "=== 1. Install usbip userspace tools ==="
 sudo apt-get install -y usbip printer-driver-gutenprint
@@ -73,8 +73,8 @@ sudo lpadmin -x "${PRINTER_NAME}" 2>/dev/null || true
 sudo lpadmin -p "${PRINTER_NAME}" -E \
   -v "${USB_URI:-usb://Canon/G1010%20series}" \
   -m "gutenprint.5.3://bjc-G1000-series/expert" \
-  -D "Canon PIXMA G1010 (Gutenprint via USB/IP)" \
-  -L "RPi via ESP32 airusb"
+  -D "Canon G1010" \
+  -L "Home Printer"
 sudo cupsenable "${PRINTER_NAME}"
 sudo cupsaccept "${PRINTER_NAME}"
 
