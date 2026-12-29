@@ -279,11 +279,25 @@ bool startMdns() {
   return true;
 }
 
+bool saveProvisionedCredentials(const char *ssid, const char *pass);  // forward decl
+
 void loadProvisionedCredentials() {
   wifiPrefs.begin(kPrefsNamespace, /*readOnly=*/true);
   const String s = wifiPrefs.getString(kPrefsKeySsid, "");
   const String p = wifiPrefs.getString(kPrefsKeyPass, "");
   wifiPrefs.end();
+
+#if defined(STA_SSID) && defined(STA_PASS)
+  // If .env provided compile-time credentials and NVS is empty, pre-seed NVS.
+  if (s.isEmpty()) {
+    Serial.println("[NET] Pre-seeding WiFi credentials from build flags");
+    saveProvisionedCredentials(STA_SSID, STA_PASS);
+    strlcpy(provisionedSsid, STA_SSID, sizeof(provisionedSsid));
+    strlcpy(provisionedPass, STA_PASS, sizeof(provisionedPass));
+    return;
+  }
+#endif
+
   strlcpy(provisionedSsid, s.c_str(), sizeof(provisionedSsid));
   strlcpy(provisionedPass, p.c_str(), sizeof(provisionedPass));
 }

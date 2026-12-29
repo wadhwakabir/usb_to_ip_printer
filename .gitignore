@@ -3,3 +3,5 @@
 .vscode
 compile_commands.json
 .env
+airusb/secrets.yaml
+airusb/.esphome/
