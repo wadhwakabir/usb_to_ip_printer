@@ -27,15 +27,13 @@ services:
       # Persist build artefacts + toolchain cache back to host
       - ./.pio:/project/.pio
 
-  # Linux CUPS print server with Canon cnijfilter2 driver.
-  # Bypasses the macOS 27 CUPS filter sandbox by running the Canon driver in
-  # a Linux container. macOS sends IPP jobs to localhost:631; the container
-  # processes them with cnijfilter2 and forwards raw Canon BJRaster3 data to
-  # the ESP32 at socket://192.168.10.103:9100.
+  # Debug/fallback CUPS print server (Gutenprint, Linux/amd64).
+  # Primary print server is native CUPS on the Raspberry Pi.
+  # Use this only for local debugging when the RPi is unavailable.
   #
   #   docker compose up -d print-server
-  #   # Then add the printer on macOS (once):
-  #   lpadmin -p CanonG1010 -E -v ipp://localhost:631/printers/CanonG1010 -m everywhere
+  #   # Then add a debug queue on macOS (once):
+  #   lpadmin -p CanonG1010-Debug -E -v ipp://localhost:6310/printers/CanonG1010 -m everywhere
   print-server:
     build:
       context: docker/print-server
