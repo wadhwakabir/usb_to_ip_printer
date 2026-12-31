@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
-"""CUPS filter: choose Canon G1010 ink and print mode from paper type and quality.
+"""CUPS filter: ink and print mode for the Canon G1010 Smart queue.
 
-Borderless is used only when a ".Borderless" paper size is chosen.
+Black & white is always plain paper with black ink. Colour follows the paper type: photo or plain.
+Borderless is used only when a ".Borderless" paper size is chosen by name.
 
 Driverless clients (macOS, iOS, Android, Windows) only send paper size, paper type, colour
 and normal/high quality. This fills in the Gutenprint options they cannot send, then runs
@@ -29,8 +30,13 @@ TYPES = {"Stationery": "Plain", "PhotographicGlossy": "GlossyPaperStandard",
 # StpDensity has no effect on this printer (output is identical at 30-100%), so the page itself
 # is lightened. Override per job from the Pi with: lp -o g1010-ink=80
 PLAIN_INK = 90
-# 4x6 and 5x7 are photo sizes: treat "plain" there as glossy, for apps that hide paper type
-PHOTO_SIZES = {"w288h432", "w360h504"}
+
+
+def automatic_borderless(opts):
+    """Android sends zero margins (and high quality) for every picture without being asked.
+    A Mac asks for a Borderless size by name and never sends print-scaling=fill with it."""
+    return (opts.get("print-scaling") == "fill"
+            and opts.get("PageSize", "").endswith(".Borderless"))
 
 
 def parse(text):
@@ -52,22 +58,24 @@ def ppd_default(name):
 
 
 def choose(opts, default=ppd_default):
-    media = opts.get("MediaType") or default("MediaType")
-    media = TYPES.get(media, media)
     size = opts.get("PageSize") or default("PageSize")
     borderless = size.endswith(".Borderless")
     size = size.removesuffix(".Borderless")
     size = SIZES.get(size, size)
     high = opts.get("print-quality") == "5" or opts.get("cupsPrintQuality") == "High"
-    new = {"PageSize": size, "MediaType": media, "StpFullBleed": str(borderless)}
-    if media == "Plain" and size in PHOTO_SIZES:
-        media = new["MediaType"] = "PhotoPlusGloss2"
-    if media in PHOTO:
+    if automatic_borderless(opts):
+        borderless = high = False
+    media = opts.get("MediaType") or default("MediaType")
+    media = TYPES.get(media, media)
+    grey = (opts.get("ColorModel") or default("ColorModel")) == "Gray" \
+        or opts.get("print-color-mode") == "monochrome"
+    new = {"PageSize": size, "StpFullBleed": str(borderless)}
+    if grey or media not in PHOTO:
+        new.update(MediaType="Plain", Resolution="600dpi" if high else "601x600dpi")
+    else:
         best = high and media == "PhotoPlusGloss2"
-        new.update(StpImageType="Photo",
+        new.update(MediaType=media, StpImageType="Photo",
                    Resolution="603x600dpi" if best else "604x600dpi")
-    elif media == "Plain":
-        new.update(Resolution="600dpi" if high else "601x600dpi")
     return new
 
 

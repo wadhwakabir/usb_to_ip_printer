@@ -91,34 +91,13 @@ sudo cupsaccept "${PRINTER_NAME}"
 
 # Plain paper defaults. StpDensity is kept but has no effect on this printer (see README).
 # Set with lpadmin so it applies to jobs from any device (lpoptions is local to the Pi).
-# StpDensity is in thousandths: 700 = 70%, None = driver default (100%). Photos: use the Photo queue.
+# StpDensity is in thousandths: 700 = 70%, None = driver default (100%). Run setup-smart-queue.sh next:
+# it replaces this queue with Canon G1010 Smart.
 sudo lpadmin -p "${PRINTER_NAME}" \
   -o PageSize=A4 -o MediaType=Plain \
   -o StpDensity=700 \
   -o StpQuality=Standard \
   -o StpColorCorrection=None
-
-echo "=== 6. Create Photo and B&W queues ==="
-sudo lpadmin -p "${PRINTER_NAME}_Photo" -E \
-  -v "${USB_URI:-usb://Canon/G1010%20series}" \
-  -m "gutenprint.5.3://bjc-G1000-series/expert" \
-  -D "Canon G1010 Photo" -L "Home Printer" \
-  -o printer-is-shared=true -o printer-error-policy=retry-job \
-  -o PageSize=A4 -o MediaType=PhotoPlusGloss2 -o StpDensity=None -o StpQuality=Standard \
-  -o StpColorCorrection=None -o ColorModel=RGB
-sudo lpadmin -p "${PRINTER_NAME}_BW" -E \
-  -v "${USB_URI:-usb://Canon/G1010%20series}" \
-  -m "gutenprint.5.3://bjc-G1000-series/expert" \
-  -D "Canon G1010 B&W" -L "Home Printer" \
-  -o printer-is-shared=true -o printer-error-policy=retry-job \
-  -o PageSize=A4 -o MediaType=Plain -o StpDensity=700 -o StpQuality=Standard \
-  -o StpColorCorrection=None -o ColorModel=Gray
-# Remove the colour modes so no client can send this queue colour
-BW_PPD=$(mktemp)
-sudo cat "/etc/cups/ppd/${PRINTER_NAME}_BW.ppd" \
-  | sed -E '/^\*ColorModel (RGB|CMY|CMYK|KCMY)\//d; s/^(\*ColorDevice:[[:space:]]*)True/\1False/' > "$BW_PPD"
-sudo lpadmin -p "${PRINTER_NAME}_BW" -P "$BW_PPD" -o printer-is-shared=true
-rm -f "$BW_PPD"
 
 echo ""
 echo "=== Done ==="

@@ -13,16 +13,11 @@ Fixed in `airusb/printer.yaml` with `reboot_timeout: 0s`, flashed over USB 2026-
 
 ## Print queues
 
-- [x] Pi queues `Canon_G1010_Photo` and `Canon_G1010_BW` created and added to the Mac.
-- [x] `Canon_G1010_Smart` created and added to the Mac; sizes, border/borderless, paper types and B&W checked without paper.
-- [x] Smart printed on plain A4 in colour and B&W.
-- [ ] When glossy paper is available: print one 4x6 with Smart (photo paper stays at 100% ink until then). Check size,
-  border, colour and drying. If good, remove the `Canon_G1010`, `_Photo` and `_BW` queues (Pi and Mac). Smart is already the Mac default.
-- [ ] `Canon_G1010_Photo` uses full ink but not photo print mode (superseded by Smart).
-- [x] `StpDensity` found to have no effect on this printer; Smart lightens plain paper itself.
-- [x] Plain paper set to 90% for colour and B&W, chosen from printed samples (100% wet, 85% acceptable).
-- [x] 30-40 s pause on the first page only happens after the printer sat idle; back to back: B&W 12 s, colour 25 s.
-- [x] A4 is the default paper size on all queues (Pi, Mac and setup script).
+- [x] One printer everywhere, `Canon_G1010_Smart`; all others removed from the Pi and the Mac. Checked without paper.
+- [x] Plain paper at 90% for colour and B&W, chosen from printed samples (100% wet, 85% acceptable).
+- [x] 30-40 s pause on the first page only seen after the printer sat idle; back to back: B&W 12 s, colour 25 s.
+- [x] Phone picture in B&W: sent in 8 s (was 3 min 19 s when the phone's "glossy" was obeyed).
+- [ ] When glossy paper is available: print one 4x6 colour photo (100% ink). Check size, border, colour, drying.
 - [ ] Test printing from Windows.
 
 ## Monitoring

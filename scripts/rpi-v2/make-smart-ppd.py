@@ -16,13 +16,20 @@ SIZES = {"A4": "A4", "A5": "A5", "A6": "A6", "Letter": "Letter", "Legal": "Legal
 TYPES = {"Plain": "Stationery", "GlossyPaperStandard": "PhotographicGlossy",
          "Coated": "StationeryCoated", "TShirt": "Tshirt"}
 BORDERLESS = {"A4", "Letter", "4x6", "5x7", "8x10"}
+KEEP = ["Stationery", "PhotoPlusGloss2", "PhotographicGlossy", "PhotoProLuster",
+        "PhotoProSemiGloss", "PhotopaperMatte", "PhotopaperOther"]  # first is the default
 LEFT, BOTTOM, RIGHT, TOP = 10, 15, 10, 9  # points
 
-out, areas = [], 0
+out, areas, types = [], 0, 0
 for line in sys.stdin.buffer.read().decode("latin-1").splitlines(keepends=True):
     line = re.sub(r'^(\*cupsFilter:.*) rastertogutenprint\.5\.3"', r'\1 rastertog1010smart"', line)
-    line = re.sub(r"^(\*DefaultMediaType:\s*)(\S+)", lambda t: t[1] + TYPES.get(t[2], t[2]), line)
+    line = re.sub(r"^(\*DefaultMediaType:\s*)(\S+)", lambda t: t[1] + KEEP[0], line)
     line = re.sub(r"^(\*MediaType )([^/:]+)", lambda t: t[1] + TYPES.get(t[2], t[2]), line)
+    m = re.match(r"\*MediaType ([^/:]+)", line)
+    if m:
+        if m[1] not in KEEP:
+            continue
+        types += 1
     m = re.match(r"\*(PageSize|PageRegion|ImageableArea|PaperDimension) ([^/:]+)/([^:]+):(.*)", line, re.S)
     if not m:
         out.append(line)
@@ -40,6 +47,6 @@ for line in sys.stdin.buffer.read().decode("latin-1").splitlines(keepends=True):
             line = f'*{key} {size}/{label}:\t"{LEFT:.3f} {BOTTOM:.3f} {x1 - RIGHT:.3f} {y1 - TOP:.3f}"\n'
     out += [line, extra]
 text = "".join(out)
-if 'rastertog1010smart"' not in text or not areas or text.count(".Borderless/") != 4 * len(BORDERLESS):
+if 'rastertog1010smart"' not in text or not areas or types != len(KEEP) or text.count(".Borderless/") != 4 * len(BORDERLESS):
     sys.exit("ERROR: unexpected PPD layout, nothing written")
 sys.stdout.buffer.write(text.encode("latin-1"))
