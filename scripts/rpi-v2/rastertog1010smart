@@ -1,0 +1,168 @@
+#!/usr/bin/python3 -I
+"""CUPS filter: choose Canon G1010 ink and print mode from paper type and quality.
+
+Borderless is used only when a ".Borderless" paper size is chosen.
+
+Driverless clients (macOS, iOS, Android, Windows) only send paper size, paper type, colour
+and normal/high quality. This fills in the Gutenprint options they cannot send, then runs
+the real Gutenprint filter. Installed by setup-smart-queue.sh.
+"""
+import ctypes
+import os
+import re
+import signal
+import subprocess
+import sys
+
+REAL = "/usr/lib/cups/filter/rastertogutenprint.5.3"
+# Gutenprint looks sizes up in its PPD and silently uses A4 for unknown names, so it must get
+# the original PPD, not the smart queue's renamed one
+REAL_PPD = "/usr/local/share/g1010smart/gutenprint.ppd"
+PHOTO = {"PhotoPlusGloss2", "PhotoProLuster", "PhotoProSemiGloss", "GlossyPaperStandard",
+         "PhotopaperMatte", "PhotopaperOther"}
+# The smart PPD uses the names macOS sends (see make-smart-ppd.py); Gutenprint needs its own
+SIZES = {"4x6": "w288h432", "5x7": "w360h504", "8x10": "c8x10"}
+TYPES = {"Stationery": "Plain", "PhotographicGlossy": "GlossyPaperStandard",
+         "StationeryCoated": "Coated", "Tshirt": "TShirt"}
+# Darkness on plain paper, colour and black & white, in percent (100 = driver default, too wet;
+# 90 chosen from printed samples 2026-12-31). Gutenprint's own
+# StpDensity has no effect on this printer (output is identical at 30-100%), so the page itself
+# is lightened. Override per job from the Pi with: lp -o g1010-ink=80
+PLAIN_INK = 90
+# 4x6 and 5x7 are photo sizes: treat "plain" there as glossy, for apps that hide paper type
+PHOTO_SIZES = {"w288h432", "w360h504"}
+
+
+def parse(text):
+    opts = {}
+    for m in re.finditer(r"([^\s=]+)(?:=(\{[^}]*\}|'[^']*'|\"[^\"]*\"|\S*))?", text):
+        opts[m[1]] = (m[2] or "").strip("'\"")
+    return opts
+
+
+def ppd_default(name):
+    try:
+        with open(os.environ["PPD"], encoding="latin-1") as f:
+            for line in f:
+                if line.startswith(f"*Default{name}:"):
+                    return line.split(":", 1)[1].strip()
+    except (KeyError, OSError):
+        pass
+    return ""
+
+
+def choose(opts, default=ppd_default):
+    media = opts.get("MediaType") or default("MediaType")
+    media = TYPES.get(media, media)
+    size = opts.get("PageSize") or default("PageSize")
+    borderless = size.endswith(".Borderless")
+    size = size.removesuffix(".Borderless")
+    size = SIZES.get(size, size)
+    high = opts.get("print-quality") == "5" or opts.get("cupsPrintQuality") == "High"
+    new = {"PageSize": size, "MediaType": media, "StpFullBleed": str(borderless)}
+    if media == "Plain" and size in PHOTO_SIZES:
+        media = new["MediaType"] = "PhotoPlusGloss2"
+    if media in PHOTO:
+        best = high and media == "PhotoPlusGloss2"
+        new.update(StpImageType="Photo",
+                   Resolution="603x600dpi" if best else "604x600dpi")
+    elif media == "Plain":
+        new.update(Resolution="600dpi" if high else "601x600dpi")
+    return new
+
+
+def ink_percent(opts, media):
+    if re.fullmatch(r"\d{1,3}", opts.get("g1010-ink", "")):
+        return max(20, min(100, int(opts["g1010-ink"])))
+    return PLAIN_INK if media == "Plain" else 100
+
+
+def ppd_mode(resolution):
+    """Gutenprint reads the print mode from the raster header field cupsCompression."""
+    with open(os.environ["PPD"], encoding="latin-1") as f:
+        for line in f:
+            if line.startswith(f"*Resolution {resolution}/"):
+                m = re.search(r"cupsCompression (\d+)", line)
+                return int(m[1]) if m else 0
+    raise ValueError(f"no mode {resolution} in PPD")
+
+
+def copy_raster(src, dst, media, mode, size, ink):
+    """Copy CUPS raster from fd src to fd dst, setting paper type, size name, mode and darkness."""
+    lighter = bytes(255 - (255 - v) * ink // 100 for v in range(256))
+    lib = ctypes.CDLL("libcups.so.2")
+    lib.cupsRasterOpen.restype = ctypes.c_void_p
+    lib.cupsRasterOpen.argtypes = [ctypes.c_int, ctypes.c_int]
+    lib.cupsRasterClose.argtypes = [ctypes.c_void_p]
+    for fn in (lib.cupsRasterReadHeader2, lib.cupsRasterWriteHeader2):
+        fn.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        fn.restype = ctypes.c_uint
+    for fn in (lib.cupsRasterReadPixels, lib.cupsRasterWritePixels):
+        fn.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
+        fn.restype = ctypes.c_uint
+    rd, wr = lib.cupsRasterOpen(src, 0), lib.cupsRasterOpen(dst, 1)
+    if not rd or not wr:
+        raise OSError("cannot open raster stream")
+    # cups_page_header2_t: MediaType is char[64] at 128, cupsPageSizeName char[64] at 1732;
+    # the rest are 32-bit fields
+    head = ctypes.create_string_buffer(4096)
+    word = lambda off: ctypes.c_uint.from_buffer(head, off)
+    while lib.cupsRasterReadHeader2(rd, head):
+        height, line, order = word(376).value, word(392).value, word(396).value
+        if order == 2:  # planar: one full page per colour
+            height *= max(1, word(420).value)
+        for off, text in ((128, media), (1732, size)):
+            if text:
+                ctypes.memset(ctypes.addressof(head) + off, 0, 64)
+                ctypes.memmove(ctypes.addressof(head) + off, text.encode(), min(len(text), 63))
+        if mode is not None:
+            word(404).value = mode
+        if not lib.cupsRasterWriteHeader2(wr, head):
+            raise OSError("cannot write page header")
+        # only 8-bit pages where 255 is white: grey (0, 18) and RGB (1, 19)
+        lighten = ink < 100 and word(384).value == 8 and word(400).value in (0, 1, 18, 19)
+        buf = ctypes.create_string_buffer(line)
+        for _ in range(height):
+            if lib.cupsRasterReadPixels(rd, buf, line) != line:
+                raise OSError("page data ended early")
+            if lighten:
+                buf.raw = buf.raw.translate(lighter)
+            if lib.cupsRasterWritePixels(wr, buf, line) != line:
+                raise OSError("cannot write page data")
+    lib.cupsRasterClose(wr)
+    lib.cupsRasterClose(rd)
+
+
+def main():
+    args = sys.argv[:]
+    if len(args) < 6:
+        os.execv(REAL, args)
+    opts = parse(args[5])
+    new = choose(opts)
+    ink = ink_percent(opts, new["MediaType"])
+    print("DEBUG: G1010 smart:", " ".join(f"{k}={v}" for k, v in new.items()) or "no change",
+          f"ink={ink}%", file=sys.stderr, flush=True)
+    if not new:
+        os.execv(REAL, args)
+    keep = [t for t in args[5].split(" ") if t.split("=", 1)[0] not in new]
+    args[5] = " ".join(keep + [f"{k}={v}" for k, v in new.items()])
+    src = os.open(args[6], os.O_RDONLY) if len(args) > 6 else 0
+    mode = ppd_mode(new["Resolution"]) if "Resolution" in new else None
+    # close_fds=False keeps the CUPS back and side channels (fds 3 and 4) open
+    child = subprocess.Popen([REAL] + args[1:6], stdin=subprocess.PIPE, close_fds=False,
+                             env={**os.environ, "PPD": REAL_PPD})
+    signal.signal(signal.SIGTERM, lambda *_: child.terminate())
+    try:
+        copy_raster(src, child.stdin.fileno(), new.get("MediaType"), mode,
+                    new["PageSize"], ink)
+    except (OSError, ValueError) as err:
+        print(f"ERROR: G1010 smart: {err}", file=sys.stderr, flush=True)
+        child.stdin.close()
+        child.wait()
+        sys.exit(1)
+    child.stdin.close()
+    sys.exit(1 if child.wait() else 0)
+
+
+if __name__ == "__main__":
+    main()

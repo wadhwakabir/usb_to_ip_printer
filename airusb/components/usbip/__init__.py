@@ -1,5 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
+from esphome.components.esp32 import add_idf_component, idf_version
 from esphome.const import CONF_ID, CONF_NAME, CONF_PORT
 from esphome.core import CORE
 
@@ -102,4 +103,7 @@ async def to_code(config):
             cg.add_define("AIRUSB_RAOP_KEY_MTIME", str(key.stat().st_mtime_ns))
     if config[CONF_AIRPRINT]:
         cg.add_define("USE_USBIP_AIRPRINT")
+    # ESP-IDF 6 moved the USB host library to an external component (local addition)
+    if idf_version() >= cv.Version(6, 0, 0):
+        add_idf_component(name="espressif/usb", ref="1.6.1")
     cg.add_build_flag("-DCONFIG_USB_OTG_SUPPORTED=1")

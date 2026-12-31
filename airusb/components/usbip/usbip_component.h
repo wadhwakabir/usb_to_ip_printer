@@ -180,6 +180,10 @@ class USBIPComponent : public Component {
   uint64_t get_bytes_out() const { return this->bytes_out_.load(std::memory_order_relaxed); }
   uint64_t get_bytes_in() const { return this->bytes_in_.load(std::memory_order_relaxed); }
 
+  // Read-only state for diagnostic sensors in printer.yaml (local addition)
+  bool is_usb_device_ready() const { return this->usb_device_.connected && this->usb_device_.enumerated; }
+  bool is_client_attached() const { return this->client_state_ == CLIENT_STATE_ATTACHED; }
+
   // USB Host callbacks
   void on_device_connected(uint8_t dev_addr);
   void on_device_disconnected(uint8_t dev_addr);

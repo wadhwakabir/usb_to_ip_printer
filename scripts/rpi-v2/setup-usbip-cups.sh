@@ -58,10 +58,21 @@ sudo systemctl daemon-reload
 sudo systemctl enable usbip-printer.service
 sudo systemctl start usbip-printer.service
 
+# Notice a dead link (e.g. the ESP32 restarted) in ~35 s instead of 2 h, so the watchdog reattaches
+sudo tee /etc/sysctl.d/90-usbip-keepalive.conf > /dev/null << 'SYSCTL'
+net.ipv4.tcp_keepalive_time = 20
+net.ipv4.tcp_keepalive_intvl = 5
+net.ipv4.tcp_keepalive_probes = 3
+SYSCTL
+sudo sysctl -q -p /etc/sysctl.d/90-usbip-keepalive.conf
+
 echo "=== 4b. Allow IPv6 link-local in CUPS (for macOS clients) ==="
 if ! grep -q "Allow @LOCAL" /etc/cups/cupsd.conf; then
   sudo sed -i 's/Allow 192.168.0.0\/16/Allow 192.168.0.0\/16\n  Allow @LOCAL/g' /etc/cups/cupsd.conf
 fi
+# Wait for the printer if the USB/IP link is down: retry every 30 s, 20 times
+grep -q "^JobRetryInterval" /etc/cups/cupsd.conf || echo "JobRetryInterval 30" | sudo tee -a /etc/cups/cupsd.conf > /dev/null
+grep -q "^JobRetryLimit" /etc/cups/cupsd.conf || echo "JobRetryLimit 20" | sudo tee -a /etc/cups/cupsd.conf > /dev/null
 sudo systemctl restart cups
 
 echo "=== 5. Create Gutenprint CUPS queue ==="
@@ -78,13 +89,36 @@ sudo lpadmin -p "${PRINTER_NAME}" -E \
 sudo cupsenable "${PRINTER_NAME}"
 sudo cupsaccept "${PRINTER_NAME}"
 
-# Plain paper defaults: 70% ink density prevents over-inking on normal paper.
-# Override per-job with -o MediaType=PhotoPlusGloss2 -o StpDensity=10000 for photo.
-sudo lpoptions -p "${PRINTER_NAME}" \
-  -o MediaType=Plain \
-  -o StpDensity=7000 \
+# Plain paper defaults. StpDensity is kept but has no effect on this printer (see README).
+# Set with lpadmin so it applies to jobs from any device (lpoptions is local to the Pi).
+# StpDensity is in thousandths: 700 = 70%, None = driver default (100%). Photos: use the Photo queue.
+sudo lpadmin -p "${PRINTER_NAME}" \
+  -o PageSize=A4 -o MediaType=Plain \
+  -o StpDensity=700 \
   -o StpQuality=Standard \
   -o StpColorCorrection=None
+
+echo "=== 6. Create Photo and B&W queues ==="
+sudo lpadmin -p "${PRINTER_NAME}_Photo" -E \
+  -v "${USB_URI:-usb://Canon/G1010%20series}" \
+  -m "gutenprint.5.3://bjc-G1000-series/expert" \
+  -D "Canon G1010 Photo" -L "Home Printer" \
+  -o printer-is-shared=true -o printer-error-policy=retry-job \
+  -o PageSize=A4 -o MediaType=PhotoPlusGloss2 -o StpDensity=None -o StpQuality=Standard \
+  -o StpColorCorrection=None -o ColorModel=RGB
+sudo lpadmin -p "${PRINTER_NAME}_BW" -E \
+  -v "${USB_URI:-usb://Canon/G1010%20series}" \
+  -m "gutenprint.5.3://bjc-G1000-series/expert" \
+  -D "Canon G1010 B&W" -L "Home Printer" \
+  -o printer-is-shared=true -o printer-error-policy=retry-job \
+  -o PageSize=A4 -o MediaType=Plain -o StpDensity=700 -o StpQuality=Standard \
+  -o StpColorCorrection=None -o ColorModel=Gray
+# Remove the colour modes so no client can send this queue colour
+BW_PPD=$(mktemp)
+sudo cat "/etc/cups/ppd/${PRINTER_NAME}_BW.ppd" \
+  | sed -E '/^\*ColorModel (RGB|CMY|CMYK|KCMY)\//d; s/^(\*ColorDevice:[[:space:]]*)True/\1False/' > "$BW_PPD"
+sudo lpadmin -p "${PRINTER_NAME}_BW" -P "$BW_PPD" -o printer-is-shared=true
+rm -f "$BW_PPD"
 
 echo ""
 echo "=== Done ==="

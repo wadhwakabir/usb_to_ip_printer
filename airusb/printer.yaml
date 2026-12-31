@@ -13,6 +13,7 @@ esp32:
   variant: ESP32S3
   framework:
     type: esp-idf
+    version: 5.5.6  # the USB host code is tested on ESP-IDF 5.5; ESPHome 2026.12 defaults to 6.1
     sdkconfig_options:
       CONFIG_SPIRAM: "y"
       CONFIG_SPIRAM_MODE_OCT: "y"
@@ -36,9 +37,10 @@ captive_portal:
 
 ota:
   - platform: esphome
-    password: !secret ota_password
+    encryption:  # uses the api key; needs ESPHome 2026.12 or later to build and upload
 
 api:
+  reboot_timeout: 0s  # no API client connects; the 15 min default restarts the board mid-print
   encryption:
     key: !secret api_encryption_key
 
@@ -50,5 +52,65 @@ external_components:
     components: [usbip]
 
 usbip:
+  id: usbip_server
   # Exposes the attached USB printer as a USB/IP device on port 3240
   # RPi runs: usbip attach -r esp32-printer.local -b 1-1
+
+# Diagnostics for Home Assistant / ESPHome dashboard
+debug:
+  update_interval: 60s
+
+binary_sensor:
+  - platform: template
+    name: "Printer USB"
+    device_class: connectivity
+    entity_category: diagnostic
+    lambda: return id(usbip_server).is_usb_device_ready();
+  - platform: template
+    name: "Print Server Link"
+    device_class: connectivity
+    entity_category: diagnostic
+    lambda: return id(usbip_server).is_client_attached();
+  - platform: template
+    name: "Printing"
+    device_class: running
+    lambda: return id(usbip_server).is_printing(5000);
+
+sensor:
+  - platform: template
+    name: "Data Sent to Printer"
+    unit_of_measurement: MB
+    device_class: data_size
+    state_class: total_increasing
+    accuracy_decimals: 2
+    update_interval: 15s
+    entity_category: diagnostic
+    lambda: return id(usbip_server).get_bytes_out() / 1000000.0;
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s
+  - platform: internal_temperature
+    name: "Chip Temperature"
+    entity_category: diagnostic
+    update_interval: 60s
+  - platform: debug
+    free:
+      name: "Free Memory"
+    loop_time:
+      name: "Loop Time"
+
+text_sensor:
+  - platform: debug
+    reset_reason:
+      name: "Last Restart Reason"
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+
+button:
+  - platform: restart
+    name: "Restart"
+    entity_category: diagnostic
